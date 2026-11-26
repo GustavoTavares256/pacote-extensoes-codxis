@@ -221,20 +221,48 @@
     const antes = linhasTabela().map((tr) => ({ codigo: codigoDaLinha(tr), desc: descricaoDaLinha(tr), qtd: tr.cells[1] ? tr.cells[1].textContent.trim() : '' }));
     const dialogosAntes = new Set(dialogosVisiveis().map((d) => d.id));
 
-    qtd.value = formatarBR(quantidade, 4);
+    const qtdTexto = formatarBR(quantidade, 4);
+    qtd.value = qtdTexto;
     campo.focus();
     campo.value = String(codigo);
     teclaEnter(campo);
     await esperar(60);
     await aguardarOcioso();
 
-    // Variante de grade?
-    let novos = dialogosVisiveis().filter((d) => !dialogosAntes.has(d.id));
-    const dlgGrade = novos.find((d) => /grade/i.test(d.id) || /variante/i.test(textoDialogo(d)));
-    if (dlgGrade) {
-      const r = await escolherVarianteNaGrade(dlgGrade, grade);
-      if (!r.ok) { await fecharDialogo(dlgGrade); return { ok: false, motivo: r.motivo }; }
+    // Variante de grade? (pode abrir após o Enter no código ou na quantidade)
+    let novos = [];
+    let dlgGrade = null;
+    async function tratarGrade() {
       novos = dialogosVisiveis().filter((d) => !dialogosAntes.has(d.id));
+      const dlg = novos.find((d) => /grade/i.test(d.id) || /variante/i.test(textoDialogo(d)));
+      if (!dlg || dlg === dlgGrade) return null;
+      dlgGrade = dlg;
+      const r = await escolherVarianteNaGrade(dlg, grade);
+      if (!r.ok) { await fecharDialogo(dlg); return { ok: false, motivo: r.motivo }; }
+      novos = dialogosVisiveis().filter((d) => !dialogosAntes.has(d.id));
+      return null;
+    }
+    let falha = await tratarGrade();
+    if (falha) return falha;
+
+    // O Enter no código só CARREGA o produto e leva o foco para a Quantidade;
+    // o item entra com o Enter na Quantidade (mesmo fluxo do operador).
+    const incluiu = () => {
+      const linhas = linhasTabela();
+      return linhas.length > antes.length || linhas.some((tr, i) => antes[i] && antes[i].codigo === codigoDaLinha(tr)
+        && (tr.cells[1] ? tr.cells[1].textContent.trim() : '') !== antes[i].qtd);
+    };
+    if (!incluiu() && !novos.some((d) => d !== dlgGrade && visivel(d))) {
+      const q = campoQuantidade();
+      if (q) {
+        if (q.value !== qtdTexto) q.value = qtdTexto;
+        q.focus();
+        teclaEnter(q);
+        await esperar(60);
+        await aguardarOcioso();
+        falha = await tratarGrade();
+        if (falha) return falha;
+      }
     }
 
     // Algum outro diálogo apareceu (produto não cadastrado, dados fiscais,
