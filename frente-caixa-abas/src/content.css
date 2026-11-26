@@ -1,0 +1,306 @@
+/*
+ * CodXis PDV — abas PRODUTOS / PAGAMENTO
+ * Valores medidos na Frente de Caixa original:
+ *   fundo da área (.split): rgb(240,240,240) · painel: branco, raio 10px
+ *   botões: 36px de altura, raio 5px, 12px/600, fonte do tema
+ *   botão destacado (PV/NFC-e): rgb(4,8,35) · botão de contorno (Sair): borda rgb(40,46,63)
+ * Fonte e cores são reaplicadas em tempo de execução a partir dos botões
+ * nativos (variáveis --cxpdv-*), acompanhando o tema do sistema.
+ * Todas as regras usam o prefixo cxpdv- para não colidir com o CodXis.
+ */
+
+html.cxpdv-ativo {
+  --cxpdv-altura-barra: 52px;
+}
+
+/* A área dos painéis passa a descontar a altura da barra de abas. */
+html.cxpdv-ativo #formNFCe > .split,
+html.cxpdv-padrao-aviso #formNFCe > .split {
+  height: calc(100vh - var(--cxpdv-altura-barra, 52px));
+}
+
+/* Modo padrão (Shift+F4): layout original do CodXis. A barra some; só
+ * reaparece, sem as abas, quando há um aviso da recuperação da venda. */
+html.cxpdv-padrao .cxpdv-barra {
+  display: none;
+}
+html.cxpdv-padrao.cxpdv-padrao-aviso .cxpdv-barra {
+  display: flex;
+}
+html.cxpdv-padrao .cxpdv-barra__abas,
+html.cxpdv-padrao .cxpdv-barra__status {
+  display: none;
+}
+
+/* Um painel por vez, ocupando a largura toda. */
+html.cxpdv-ativo #formNFCe > .split > .panel[data-cxpdv-painel] {
+  margin-left: 0;
+}
+html.cxpdv-aba-produtos #formNFCe > .split > .panel[data-cxpdv-painel="pagamento"],
+html.cxpdv-aba-pagamento #formNFCe > .split > .panel[data-cxpdv-painel="produtos"] {
+  display: none !important;
+}
+
+/* ---------- Aba Pagamento em largura total: sem rolagem ----------
+ * Com o painel ocupando a tela toda há espaço horizontal de sobra; os
+ * blocos do rodapé passam a usar a largura em vez da altura, para todo o
+ * conteúdo caber sem barra de rolagem. Nenhum campo é escondido. */
+html.cxpdv-ativo [data-cxpdv-painel="pagamento"] > .panel__footer [id$=":totalPago"],
+html.cxpdv-ativo [data-cxpdv-painel="pagamento"] > .panel__footer [id$=":totalRestante"],
+html.cxpdv-ativo [data-cxpdv-painel="pagamento"] > .panel__footer [id$=":painelTrocoAndAcrescimo"] {
+  flex: 0 0 33.3333%;
+  max-width: 33.3333%;
+}
+html.cxpdv-ativo [data-cxpdv-painel="pagamento"] > .panel__footer > div:has(> .d-flex.flex-wrap > .botoes-div) {
+  width: 100%;
+}
+html.cxpdv-ativo [data-cxpdv-painel="pagamento"] > .panel__footer .d-flex.flex-wrap:has(> .botoes-div) {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+html.cxpdv-ativo [data-cxpdv-painel="pagamento"] > .panel__footer .botoes-div:not(.d-none) {
+  flex: 1 1 0;
+  width: auto;
+  max-width: 200px;
+  margin: 0;
+}
+html.cxpdv-ativo [data-cxpdv-painel="pagamento"] > .panel__footer .botoes-div > button {
+  width: 100%;
+}
+
+/* ---------- Botões da venda movidos para a aba Produtos ---------- */
+.cxpdv-acoes-produtos > .d-flex {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.cxpdv-acoes-produtos .botoes-div:not(.d-none) {
+  flex: 1 1 0;
+  width: auto;
+  max-width: none;
+  margin: 0;
+}
+.cxpdv-acoes-produtos .botoes-div > button,
+.cxpdv-acoes-produtos .botoes-div > a.ui-button {
+  width: 100%;
+}
+
+/* ---------- Barra das abas ---------- */
+.cxpdv-barra {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: var(--cxpdv-altura-barra, 52px);
+  padding: 8px 16px;
+  background: rgb(240, 240, 240);
+  font-family: var(--cxpdv-fonte, inherit);
+  position: relative;
+}
+
+.cxpdv-barra__abas {
+  display: flex;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.cxpdv-aba {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  min-width: 168px;
+  padding: 0 18px;
+  margin: 0;
+  border: 0.8px solid var(--cxpdv-cor-borda, rgb(40, 46, 63));
+  border-radius: var(--cxpdv-raio, 5px);
+  background: #fff;
+  color: var(--cxpdv-cor-borda, rgb(40, 46, 63));
+  font-family: var(--cxpdv-fonte, inherit);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.cxpdv-aba:hover {
+  background: rgb(232, 233, 238);
+}
+.cxpdv-aba:focus-visible {
+  outline: 2px solid var(--cxpdv-cor-ativa, rgb(4, 8, 35));
+  outline-offset: 2px;
+}
+.cxpdv-aba--ativa,
+.cxpdv-aba--ativa:hover {
+  background: var(--cxpdv-cor-ativa, rgb(4, 8, 35));
+  border-color: var(--cxpdv-cor-ativa, rgb(4, 8, 35));
+  color: #fff;
+}
+
+.cxpdv-aba__info:empty {
+  display: none;
+}
+.cxpdv-aba__info {
+  display: inline-block;
+  min-width: 18px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: rgba(40, 46, 63, 0.1);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  font-variant-numeric: tabular-nums;
+}
+.cxpdv-aba--ativa .cxpdv-aba__info {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+/* Ícone de acesso do operador, movido para a barra (visível nas duas abas). */
+.cxpdv-barra > .cxpdv-perfil {
+  flex: 0 0 auto;
+  margin-left: 4px;
+}
+
+/* ---------- Status (direita) ---------- */
+.cxpdv-barra__status {
+  margin-left: auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 11px;
+  color: rgb(110, 114, 128);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cxpdv-barra__status--erro,
+.cxpdv-barra__status--indisponivel {
+  color: rgb(180, 60, 40);
+}
+
+/* ---------- Aviso (centro da barra) ---------- */
+.cxpdv-aviso[hidden] {
+  display: none !important;
+}
+.cxpdv-aviso {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 8px 0 14px;
+  border: 1px solid rgb(40, 46, 63, 0.25);
+  border-radius: 10px;
+  background: #fff;
+  color: rgb(40, 46, 63);
+  font-size: 12px;
+  position: relative;
+}
+.cxpdv-aviso--alerta {
+  border-color: rgb(230, 140, 40);
+}
+.cxpdv-aviso__texto {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cxpdv-aviso__botao {
+  flex: 0 0 auto;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 5px;
+  background: rgb(40, 46, 63);
+  color: #fff;
+  font: 600 11px/1 var(--cxpdv-fonte, inherit);
+  cursor: pointer;
+}
+.cxpdv-aviso__botao--link {
+  background: transparent;
+  color: rgb(40, 46, 63);
+  text-decoration: underline;
+  padding: 0 4px;
+}
+.cxpdv-aviso__fechar {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: rgb(110, 114, 128);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.cxpdv-aviso__fechar:hover {
+  background: rgb(240, 240, 240);
+}
+.cxpdv-aviso__lista[hidden] {
+  display: none;
+}
+.cxpdv-aviso__lista {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 50;
+  max-height: 260px;
+  overflow: auto;
+  margin: 0;
+  padding: 10px 14px 10px 28px;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: rgba(0, 0, 0, 0.12) 0 4px 16px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* ---------- Carregamento / recuperação ---------- */
+.cxpdv-overlay[hidden] {
+  display: none !important;
+}
+.cxpdv-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(30, 32, 40, 0.35);
+  font-family: var(--cxpdv-fonte, inherit);
+}
+.cxpdv-overlay__caixa {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  min-width: 320px;
+  padding: 24px 32px;
+  border-radius: 10px;
+  background: #fff;
+  color: rgb(40, 46, 63);
+  font-size: 14px;
+  box-shadow: rgba(0, 0, 0, 0.18) 0 8px 30px;
+}
+.cxpdv-overlay__spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid rgba(40, 46, 63, 0.2);
+  border-top-color: rgb(40, 46, 63);
+  border-radius: 50%;
+  animation: cxpdv-giro 0.8s linear infinite;
+}
+@keyframes cxpdv-giro {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cxpdv-overlay__spinner { animation-duration: 2.4s; }
+  .cxpdv-aba { transition: none; }
+}

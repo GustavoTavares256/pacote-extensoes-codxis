@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "CodXis PDV — Frente de Caixa em Abas",
+  "short_name": "CodXis PDV Abas",
+  "version": "1.0.0",
+  "description": "Organiza a Frente de Caixa do CodXis em abas Produtos e Pagamento e recupera os produtos da venda ao atualizar a página.",
+  "minimum_chrome_version": "111",
+  "permissions": ["storage"],
+  "content_scripts": [
+    {
+      "matches": ["https://web.codxis.api.br/sistema/pages/privado/nfce/emissao/pdvModerno*"],
+      "js": ["src/page-bridge.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://web.codxis.api.br/sistema/pages/privado/nfce/emissao/pdvModerno*"],
+      "js": ["src/storage.js", "src/cart-manager.js", "src/navigation.js", "src/content.js"],
+      "css": ["src/content.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}
