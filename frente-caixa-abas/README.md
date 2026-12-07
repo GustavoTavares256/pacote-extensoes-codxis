@@ -4,8 +4,8 @@ Extensão para **Google Chrome** e **Microsoft Edge** (Manifest V3) que:
 
 1. divide a Frente de Caixa (`Realizar Venda`) do CodXis em duas abas, **PRODUTOS** e **PAGAMENTO**,
    usando os próprios painéis do sistema (nada é recriado);
-2. **recupera os produtos da venda** depois de F5 / Ctrl+R, de fechar e reabrir o navegador ou de
-   uma queda de sessão, reinserindo-os pelo fluxo nativo do CodXis.
+2. **recupera os produtos da venda** depois de F5 / Ctrl+R, reinserindo-os pelo fluxo nativo do
+   CodXis. Depois de uma venda finalizada nada é recuperado.
 
 ## Instalar
 
@@ -43,11 +43,17 @@ original, com todos os campos, validações e atalhos. Os atalhos de pagamento q
 - **Espelho:** após cada resposta AJAX que redesenha a tabela de produtos, a extensão lê a tabela
   desenhada **pelo servidor** e grava em `chrome.storage.local`: código, descrição, variante da
   grade, quantidade, preço, desconto e acréscimo.
-- **Restauração:** ao abrir o PDV com o carrinho do servidor vazio e uma venda salva, cada item é
-  reinserido **pelo fluxo nativo** (código + quantidade + Enter → variante da grade → desconto /
-  acréscimo pelo menu do item). Preço, impostos e totais são recalculados pelo próprio CodXis.
+- **Restauração (só no F5 / Ctrl+R):** ao recarregar o PDV com o carrinho do servidor vazio e uma venda
+  salva, cada item é reinserido **pelo fluxo nativo** (código + quantidade + Enter → variante da grade →
+  desconto / acréscimo pelo menu do item). Preço, impostos e totais são recalculados pelo próprio CodXis.
+- **Entrada sem F5** (menu, nova aba, navegador reaberto): a venda **não** é restaurada sozinha. Se havia
+  uma venda não finalizada, a barra mostra "Recuperar itens" ou "Descartar".
+- **Venda finalizada:** assim que o comprovante "Venda Finalizada" aparece, a venda salva é apagada, mesmo
+  que a tabela ainda mostre os itens. Uma marca na aba (sessionStorage) garante que o "Voltar" do
+  comprovante, que recarrega a página, nunca restaure essa venda. A marca some quando a próxima venda
+  recebe o primeiro item.
 - **Nunca grava** durante o carregamento ou a restauração, então o carregamento não apaga a venda salva.
-- **Limpeza:** só quando o servidor confirma a finalização (comprovante + carrinho vazio) ou quando o
+- **Limpeza:** quando a finalização é confirmada (comprovante) ou quando o
   carrinho fica vazio logo depois de uma ação **real** do operador: Cancelar Venda (F9), Cancelar Item
   (F7) ou Excluir. Os cliques da própria extensão não contam. Se o carrinho esvaziar por qualquer outro
   motivo, a venda salva é **preservada** e a barra oferece "Recuperar itens" ou "Descartar".

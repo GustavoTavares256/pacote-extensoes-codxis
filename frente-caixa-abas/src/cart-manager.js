@@ -10,14 +10,16 @@
  * Estratégia:
  *   - ESPELHO: depois de cada resposta AJAX que atualiza a tabela de produtos,
  *     lemos a tabela que o servidor desenhou e gravamos no chrome.storage.local.
- *   - RESTAURAÇÃO: ao abrir a Frente de Caixa com o carrinho do servidor vazio
- *     e uma venda salva, reinserimos cada item pelo fluxo nativo (código +
+ *   - RESTAURAÇÃO: só no F5 / Ctrl+R. Com o carrinho do servidor vazio e uma
+ *     venda salva, reinserimos cada item pelo fluxo nativo (código +
  *     quantidade + Enter, variante da grade, desconto/acréscimo pelo menu do
- *     item). O servidor recalcula preço, impostos e totais.
+ *     item). O servidor recalcula preço, impostos e totais. Entrando no PDV
+ *     de outro jeito (menu, nova aba), a venda só é oferecida, não restaurada.
  *   - Nada é gravado enquanto a página carrega ou restaura.
- *   - A venda salva só some quando o servidor confirma a finalização
- *     (diálogo "Venda Finalizada" + carrinho vazio) ou quando o próprio operador
- *     esvazia o carrinho (Cancelar Venda / exclusão do último item).
+ *   - A venda salva some assim que o comprovante "Venda Finalizada" aparece
+ *     (e uma marca na sessionStorage da aba impede que o "Voltar" a restaure)
+ *     ou quando o próprio operador esvazia o carrinho (Cancelar Venda /
+ *     exclusão do último item).
  *
  * Isolamento:
  *   chave = SHA-256(domínio + empresa ativa + operador) + "slot" da aba.
@@ -41,6 +43,8 @@
     ui: null,                 // callbacks da navegação (status, aviso, overlay)
     pendentes: [],            // itens que não puderam ser restaurados
     venda: null,              // id da sessão de venda
+    vendaFinalizada: false,   // comprovante "Venda Finalizada" aberto
+    anterior: null,           // venda não finalizada achada ao entrar SEM F5 (só oferecida)
   };
 
   const log = (...a) => console.info('[CodXis PDV]', ...a);
@@ -221,6 +225,9 @@
 
   document.addEventListener('click', (ev) => {
     if (!ev.isTrusted || !ev.target || !ev.target.closest) return;
+    // Qualquer clique no comprovante ("Voltar", imprimir…) com a venda finalizada:
+    // limpa ANTES de o CodXis recarregar a página.
+    if (ev.target.closest('[id$="dialogDanfe"]') && vendaFinalizadaNaTela()) aoVendaFinalizada('comprovante:clique');
     const alvo = ev.target.closest('button, a, [role="menuitem"]');
     const t = textoDe(alvo);
     if (/^cancelar venda/i.test(t)) intencao.cancelarVenda = Date.now();
@@ -235,6 +242,27 @@
   const recente = (t) => Date.now() - t < JANELA_INTENCAO_MS;
 
   // ------------------------------------------------------------------
+  // F5 x outras entradas no PDV
+  //   - Só um recarregamento (F5 / Ctrl+R) restaura a venda automaticamente.
+  //   - A marca "finalizada" (sessionStorage da aba) sobrevive ao "Voltar" do
+  //     comprovante, que recarrega a página: mesmo que a remoção no
+  //     chrome.storage não termine antes do recarregamento, a venda finalizada
+  //     não volta. A marca some quando a próxima venda ganha o primeiro item.
+  // ------------------------------------------------------------------
+  const MARCA_FINALIZADA = 'cxpdv:finalizada';
+  function marcarFinalizada() { try { sessionStorage.setItem(MARCA_FINALIZADA, String(Date.now())); } catch (e) { /* ignora */ } }
+  function desmarcarFinalizada() { try { sessionStorage.removeItem(MARCA_FINALIZADA); } catch (e) { /* ignora */ } }
+  function marcadaFinalizada() { try { return !!sessionStorage.getItem(MARCA_FINALIZADA); } catch (e) { return false; } }
+
+  function foiRecarregamento() {
+    try {
+      const nav = performance.getEntriesByType('navigation')[0];
+      if (nav && nav.type) return nav.type === 'reload';
+    } catch (e) { /* segue */ }
+    try { return performance.navigation.type === 1; } catch (e) { return false; }
+  }
+
+  // ------------------------------------------------------------------
   // Espelho (gravação) do carrinho
   // ------------------------------------------------------------------
   function novaVenda() {
@@ -247,6 +275,10 @@
     if (itens === null) return;
     const ui = estado.ui;
     ui && ui.resumo({ itens: itens.length, total: lerTotal() });
+
+    // Com o comprovante aberto a tabela pode ainda mostrar os itens da venda
+    // que acabou de ser finalizada: nada é gravado até ele fechar.
+    if (estado.vendaFinalizada) return;
 
     if (itens.length === 0 && motivo !== 'finalizada' && recente(intencao.cancelarVenda)) {
       estado.pendentes = []; // Cancelar Venda descarta a venda inteira
@@ -294,6 +326,7 @@
       itens,
       pendentes: estado.pendentes,
     };
+    if (itens.length) desmarcarFinalizada(); // nova venda em andamento
     try {
       estado.registro = await CxStorage.gravar(estado.chave, registro);
       estado.assinaturaGravada = sig;
@@ -314,24 +347,49 @@
     if (!dlg) return false;
     const cs = getComputedStyle(dlg);
     if (cs.display === 'none' || cs.visibility === 'hidden') return false;
-    return /finalizad[ao]|sucesso|autorizad/i.test(dlg.textContent || '');
+    const texto = dlg.textContent || '';
+    if (/rejei|n[ãa]o autorizad/i.test(texto)) return false;
+    return /finalizad[ao]|sucesso|autorizad/i.test(texto);
+  }
+
+  /**
+   * Comprovante "Venda Finalizada" na tela: a venda salva é apagada na hora,
+   * sem depender de a tabela de produtos já ter sido redesenhada vazia.
+   */
+  function aoVendaFinalizada(origem) {
+    marcarFinalizada();
+    if (estado.vendaFinalizada) return;
+    estado.vendaFinalizada = true;
+    log('Venda finalizada (' + origem + '): limpando a venda salva.');
+    clearTimeout(estado.temporizador);
+    estado.pendentes = [];
+    estado.anterior = null;
+    estado.ui && estado.ui.limparAviso();
+    if (estado.chave) CxStorage.remover(estado.chave).catch((e) => { aviso('Falha ao limpar a venda salva', e); });
+    estado.registro = null;
+    estado.venda = null;
+    estado.assinaturaGravada = assinatura([]);
+    estado.ui && estado.ui.status('ocioso');
+  }
+
+  /** Acompanha o comprovante (aparece por AJAX/JS do CodXis, às vezes depois da resposta). */
+  function vigiarFinalizacao() {
+    setInterval(() => {
+      if (vendaFinalizadaNaTela()) aoVendaFinalizada('comprovante');
+      else if (estado.vendaFinalizada) {
+        // Comprovante fechado sem recarregar: a próxima atualização da tabela volta a ser salva.
+        estado.vendaFinalizada = false;
+      }
+    }, 300);
   }
 
   /** Chamado a cada resposta AJAX do JSF. */
   function aoAjax(info) {
+    if (vendaFinalizadaNaTela()) { aoVendaFinalizada('ajax'); return; }
     if (estado.fase !== 'ativo') return;
     const atualizouTabela = (info.atualizados || []).some((id) => /tableProdutosNovoLayout$/.test(id));
     const itens = lerCarrinho() || [];
 
-    // Confirmação real da finalização: diálogo do comprovante + carrinho vazio no servidor.
-    if (vendaFinalizadaNaTela() && itens.length === 0) {
-      if (estado.registro || estado.pendentes.length) log('Venda finalizada: limpando a venda salva.');
-      estado.pendentes = [];
-      estado.ui && estado.ui.limparAviso();
-      clearTimeout(estado.temporizador);
-      gravarAgora('finalizada'); // grava imediatamente: o "Voltar" do comprovante recarrega a página
-      return;
-    }
     if (atualizouTabela) agendarGravacao('ajax:' + (info.fonte || ''));
     else estado.ui && estado.ui.resumo({ itens: itens.length, total: lerTotal() });
   }
@@ -461,11 +519,32 @@
     await gravarAgora('pendentes-descartados');
   }
 
+  /** Venda não finalizada achada ao entrar sem F5: o operador decide. */
+  function oferecerAnterior() {
+    const itens = estado.anterior;
+    if (!itens || !itens.length || !estado.ui) return;
+    estado.ui.aviso({
+      tipo: 'alerta',
+      texto: `Há uma venda anterior não finalizada com ${itens.length} item(ns). Ela não foi recuperada automaticamente.`,
+      detalhes: itens.map((s) => `${s.codigo} — ${s.nome || s.descricao} (qtd ${String(s.quantidade).replace('.', ',')})`),
+      acoes: [
+        { rotulo: 'Recuperar itens', acao: async () => {
+          const lista = estado.anterior;
+          estado.anterior = null;
+          estado.ui.limparAviso();
+          if (estado.fase === 'ativo' && lista && lista.length) await executarRestauracao(lista, { acrescentar: true });
+        } },
+        { rotulo: 'Descartar', acao: () => { estado.anterior = null; estado.ui.limparAviso(); } },
+      ],
+    });
+  }
+
   // ------------------------------------------------------------------
   // Inicialização
   // ------------------------------------------------------------------
   async function iniciar(ui) {
     estado.ui = ui;
+    vigiarFinalizacao();
     ui.status('carregando');
     ui.overlay('Carregando a venda…');
     try {
@@ -474,11 +553,26 @@
       const slot = await reservarSlot(hash);
       estado.chave = hash + ':' + slot;
 
-      const { registro, invalido } = await CxStorage.ler(estado.chave);
+      let { registro, invalido } = await CxStorage.ler(estado.chave);
       if (invalido) {
         aviso('Venda salva em formato inválido: guardada para conferência e ignorada.');
         await CxStorage.arquivarInvalido(estado.chave);
       }
+
+      if (registro && marcadaFinalizada()) {
+        // A última venda desta aba foi finalizada (ex.: "Voltar" do comprovante).
+        log('Última venda finalizada: a venda salva não é restaurada.');
+        await CxStorage.remover(estado.chave).catch((e) => { aviso('Falha ao limpar a venda salva', e); });
+        registro = null;
+      } else if (registro && !foiRecarregamento()) {
+        // Entrou no PDV sem F5 (menu, nova aba, navegador reaberto): não restaura
+        // sozinho. A venda sai do armazenamento e fica só oferecida nesta página.
+        estado.anterior = registro.itens.concat(registro.pendentes || []);
+        await CxStorage.remover(estado.chave).catch((e) => { aviso('Falha ao limpar a venda salva', e); });
+        log('Entrada sem F5: venda salva não restaurada automaticamente.');
+        registro = null;
+      }
+
       await rpc('aguardarOcioso').catch(() => {});
       const vivos = lerCarrinho() || [];
 
@@ -490,6 +584,7 @@
         ui.overlay(null);
         await gravarAgora('inicio');
         ui.status(vivos.length ? 'salvo' : 'ocioso', Date.now());
+        oferecerAnterior();
         return;
       }
 
